@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Heartbeat · 3D 粒子爱心</title>
+    <meta name="description" content="基于 Three.js 的 3D 爱心粒子系统，支持手势、鼠标、触控与实时参数调节。">
+    <meta name="theme-color" content="#08030c">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%E2%9D%A4%EF%B8%8F%3C/text%3E%3C/svg%3E">
+    <link rel="stylesheet" href="css/style.css">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "./vendor/three/three.module.js",
+            "three/addons/": "./vendor/three/addons/",
+            "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs"
+        }
+    }
+    </script>
+</head>
+<body class="booting">
+
+    <!-- 渲染层：画布透明，背景由 CSS 渐变提供，省一次全屏绘制 -->
+    <div id="stage">
+        <div id="canvas-container"></div>
+    </div>
+    <div id="vignette" aria-hidden="true"></div>
+
+    <div id="hud">
+        <header id="brand">
+            <div class="brand-mark" aria-hidden="true">❤</div>
+            <div class="brand-text">
+                <h1>Heartbeat</h1>
+                <p>心动 · 3D PARTICLE HEART</p>
+            </div>
+        </header>
+
+        <div id="toolbar">
+            <button class="icon-btn" id="btn-camera" type="button" title="开启摄像头手势" aria-label="开启摄像头手势">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <rect x="3" y="6" width="13" height="12" rx="3"></rect>
+                    <path d="M16 10.5 21 8v8l-5-2.5"></path>
+                </svg>
+            </button>
+            <button class="icon-btn" id="btn-save" type="button" title="保存当前画面 (S)" aria-label="保存当前画面">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5"></path>
+                    <path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V17"></path>
+                </svg>
+            </button>
+            <button class="icon-btn" id="btn-help" type="button" title="操作说明 (?)" aria-label="操作说明">?</button>
+            <button class="pill-btn" id="btn-panel" type="button" aria-expanded="true">
+                <span>参数</span>
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"></path></svg>
+            </button>
+        </div>
+
+        <aside id="panel" class="is-open" aria-label="参数面板">
+            <div class="panel-head">
+                <div>
+                    <h2>控制台</h2>
+                    <p>实时调节，立即生效</p>
+                </div>
+                <button class="panel-close" id="btn-panel-close" type="button" aria-label="收起面板">×</button>
+            </div>
+            <div id="panel-body"></div>
+            <div class="panel-foot">
+                <button class="ghost-btn" id="btn-reset" type="button">恢复默认</button>
+                <button class="ghost-btn" id="btn-shot" type="button">保存 PNG</button>
+            </div>
+        </aside>
+
+        <div id="hintbar">
+            <div id="mode-pill"><span class="mode-dot"></span><span id="mode-text">心形</span></div>
+            <div id="gesture-pill"><span class="dot"></span><span id="gesture-text">手势待命</span></div>
+            <div id="stat"><b id="fps">60</b> FPS · <span id="count-text">18,000</span></div>
+        </div>
+    </div>
+
+    <div id="cam-bubble" class="is-off">
+        <video id="webcam" autoplay playsinline muted></video>
+        <canvas id="landmark-overlay" width="320" height="320" aria-hidden="true"></canvas>
+        <div class="cam-fallback">CAM</div>
+        <div class="cam-ring"></div>
+        <span class="cam-label">LIVE</span>
+    </div>
+
+    <div id="intro" hidden>
+        <div class="intro-card">
+            <div class="intro-heart">❤</div>
+            <p class="eyebrow">THREE.JS · MEDIAPIPE · GLSL</p>
+            <h2>让一颗心，<br>回应你的手。</h2>
+            <ul class="gesture-list">
+                <li><span class="g-emoji">✊</span><strong>握拳</strong><em>粒子聚拢成心</em></li>
+                <li><span class="g-emoji">🖐️</span><strong>张开手掌</strong><em>炸裂成玫瑰星云</em></li>
+                <li><span class="g-emoji">🤏</span><strong>捏合</strong><em>卷入金色漩涡</em></li>
+                <li><span class="g-emoji">✌️</span><strong>剪刀手</strong><em>切换配色</em></li>
+            </ul>
+            <p class="intro-note">没有摄像头也可以：拖拽旋转 · 滚轮缩放 · 按 1 / 2 / 3 切换形态</p>
+            <button class="primary-btn" id="btn-enter" type="button">进入心动</button>
+        </div>
+    </div>
+
+    <div id="toast" role="status"></div>
+    <div id="fatal" hidden></div>
+
+    <noscript><div class="noscript">需要启用 JavaScript 才能看到粒子爱心。</div></noscript>
+
+    <script>
+    // 早期错误兜底：模块加载失败、WebGL 不可用、着色器编译失败时，
+    // 用户至少能看到原因，而不是一片黑屏。
+    (function () {
+        var box = null;
+        function show(msg) {
+            if (!box) box = document.getElementById('fatal');
+            if (!box) return;
+            box.hidden = false;
+            box.textContent = '⚠ ' + msg;
+        }
+        window.__fatal = show;
+        window.addEventListener('error', function (e) {
+            if (e && e.message) show(e.message);
+        });
+        window.addEventListener('unhandledrejection', function (e) {
+            var r = e && e.reason;
+            show((r && (r.message || r)) || '未知错误');
+        });
+    })();
+    </script>
+    <script type="module" src="js/main.js"></script>
+</body>
+</html>
